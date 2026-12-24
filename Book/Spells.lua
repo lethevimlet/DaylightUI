@@ -384,6 +384,8 @@ function Spells.Mark(spellID)
     end)
 end
 
+Spells.FLYOUT_INK = { 1, 1, 1 }   -- a flyout's spells on its tooltip
+
 -- The hovered spell's tooltip: the game's own lines, then whether it's on a bar
 -- and what a fight allows. Drawn again when cooldowns change (Spells.Cooldowns).
 function Spells.Tip(b)
@@ -400,6 +402,19 @@ function Spells.Tip(b)
     local Tips = DUI.Tips   -- appended under the spell's own lines
     Tips.Clear()
     local any = not (cell.pet or cell.future) and Spells.BarLine(Tips, cell.spellID)
+    if cell.flyout then
+        -- The spells it pops out, all alike under the flyout's name: plain white,
+        -- as the game lists them (a tinted first line reads as a heading on the
+        -- rich tooltip, Rich/Foreign.lua's Foreign.Heading). Should the game
+        -- write nothing for the book slot, the flyout's name is the title.
+        local blank = (tonumber(tip:NumLines()) or 0) == 0
+        if blank then Tips.Title(cell.name) end
+        for _, name in ipairs(cell.members or ns.SpellData.FlyoutSpells(cell.flyout)) do
+            Tips.Text(name, Spells.FLYOUT_INK)
+            any = true
+        end
+        any = any or blank
+    end
     if InCombatLockdown() and not cell.passive then
         -- When frozen, Fight.lua's buttons still cast; only dragging is blocked.
         Tips.Text(Spells.frozen and L["Dragging spells to your bars works out of combat."]
@@ -773,6 +788,10 @@ local function matches(cell, want)
     if not want then return true end
     if string.find(string.lower(cell.name), want, 1, true) then return true end
     if cell.rank ~= nil and string.find(string.lower(cell.rank), want, 1, true) then return true end
+    -- A flyout matches on the spells it pops out.
+    for _, name in ipairs(cell.members or {}) do
+        if string.find(string.lower(name), want, 1, true) then return true end
+    end
     local d = description(cell)
     return d ~= nil and string.find(d, want, 1, true) ~= nil
 end
@@ -1019,7 +1038,7 @@ function Spells.Fill(page, keep, ease)
     Spells.dirty = nil
     local at = keep and page.stack:Scrolled() or 0
     Spells.descs = {}
-    Spells.data = ns.SpellData.Read(ns.Setting("hideLowRanks") == false)
+    Spells.data = ns.SpellData.Read(ns.Setting("hideLowRanks") == false, { flyouts = true })
     layoutChips(page)
     page.switch:SetShown(Spells.data.anyLow)
     paintSwitch(page.switch)
